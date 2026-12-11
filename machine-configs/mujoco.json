@@ -177,6 +177,12 @@
         "width": 960,
         "height": 720
       }
+    },
+    {
+      "name": "sanding-map",
+      "api": "rdk:component:camera",
+      "model": "hackathons:hull-sanding:sanding-map",
+      "attributes": {}
     }
   ],
   "services": [

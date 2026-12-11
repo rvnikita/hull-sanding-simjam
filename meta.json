@@ -11,6 +11,12 @@
       "model": "hackathons:hull-sanding:simjam-test",
       "markdown_link": "README.md",
       "short_description": "reset / run / status: force-controlled hull sanding, PASS or FAIL."
+    },
+    {
+      "api": "rdk:component:camera",
+      "model": "hackathons:hull-sanding:sanding-map",
+      "markdown_link": "README.md",
+      "short_description": "Live top view of the hull: grime left, pad position and force, score."
     }
   ],
   "entrypoint": "dist/main",

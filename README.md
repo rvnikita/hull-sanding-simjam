@@ -12,7 +12,7 @@ digs in, skips patches and FAILs.
 
 - Simulator: MuJoCo on a laptop ([viam-labs:mujoco-sim](https://app.viam.com/module/viam-labs/mujoco-sim))
 - Module: `hackathons:hull-sanding`
-- Team: TODO
+- Team: Hull Sanding
 - Video: TODO
 
 Why it's useful: sanding, polishing, grinding and deburring are all "press this hard while you

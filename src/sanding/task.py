@@ -11,6 +11,7 @@ import time
 import numpy as np
 
 from .hull import HULLS, normal, surface_z
+from .live import LIVE
 from .ur5e import fk, ik
 
 TOOL_Z = 0.130                  # sanding pad face, out of the flange (m)
@@ -64,6 +65,10 @@ class HullSanding:
             cu, cv, r = rng.uniform(0, nu), rng.uniform(0, nv), rng.uniform(3, 7)
             self.dirt |= (uu - cu) ** 2 + (vv - cv) ** 2 < r * r
         self.dirt0 = int(self.dirt.sum())
+        LIVE.update(sanded=np.zeros_like(self.dirt))
+        LIVE.update(hull=self.hull_name, dirt0=self.dirt.copy(), dirt=self.dirt.copy(), pad=None, force=0.0,
+                    peak=0.0, in_band_pct=None, state="ready: send {\"command\": \"run\"}", summary="",
+                    pad_r=PAD_R / CELL, band=(F_LO, F_HI, F_MAX))
         await asyncio.sleep(0.5)
         return {"reset": True, "hull": self.hull_name, "dirty_cells": self.dirt0,
                 "offset_mm": [round(dx * 1000, 1), round(dy * 1000, 1)], "yaw_deg": round(math.degrees(dyaw), 1)}
@@ -100,6 +105,9 @@ class HullSanding:
         c, s = math.cos(-hyaw), math.sin(-hyaw)
         nu, nv = self.dirt.shape
         dirt = self.dirt.copy()
+        LIVE.update(sanded=np.zeros_like(dirt))
+        LIVE.update(hull=self.hull_name, dirt0=self.dirt.copy(), dirt=dirt, pad=None, force=0.0, peak=0.0,
+                    in_band_pct=None, state="sanding", summary="", pad_r=PAD_R / CELL, band=(F_LO, F_HI, F_MAX))
         self.debug = []
         forces, contact_ticks, in_band, liftoffs, peak = [], 0, 0, 0, 0.0
 
@@ -154,6 +162,14 @@ class HullSanding:
                 if f > 25 or (in_contact and f <= 2.0):
                     self.debug.append(("strip", k, round(float(u) * 1000), round(depth * 1000, 1), round(f, 1)))
                 forces.append(f)
+                # live view: where the commanded pad is on the hull, in grid cells
+                lp, _, _ = fk(q, TOOL_Z)
+                rl = lp - hp
+                LIVE["pad"] = ((c * rl[0] - s * rl[1] + h["length"] / 2 - EDGE) / CELL,
+                               (s * rl[0] + c * rl[1] + h["width"] / 2 - EDGE) / CELL)
+                LIVE["force"], LIVE["peak"] = f, peak
+                if contact_ticks:
+                    LIVE["in_band_pct"] = 100.0 * in_band / contact_ticks
                 strip_f.append(round(f, 1))
                 touching = f > 2.0
                 if touching:
@@ -172,13 +188,16 @@ class HullSanding:
                     b0, b1 = max(0, int(iv - r)), min(nv, int(iv + r) + 1)
                     if a0 < a1 and b0 < b1:
                         gu, gv = np.meshgrid(np.arange(a0, a1), np.arange(b0, b1), indexing="ij")
-                        dirt[a0:a1, b0:b1] &= (gu - iu) ** 2 + (gv - iv) ** 2 > r * r
+                        under = (gu - iu) ** 2 + (gv - iv) ** 2 <= r * r
+                        dirt[a0:a1, b0:b1] &= ~under
+                        LIVE["sanded"][a0:a1, b0:b1] |= under
             self.debug.append(("trace", k, round(float(v) * 1000), strip_f))
             # lift off before the next strip
             p, d = self._drawing_point(h, us[-1], v, depth=-0.04)
             q, _ = ik(p, d, q, TOOL_Z, iters=60)
             await self._send(q); await asyncio.sleep(0.4)
 
+        LIVE["pad"], LIVE["force"] = None, 0.0
         await self.arm.move_to_joint_positions(_jp(np.array(HOME)))
         cleaned = 1 - dirt.sum() / max(1, self.dirt0)
         band = in_band / max(1, contact_ticks)
@@ -189,6 +208,7 @@ class HullSanding:
         if peak >= F_MAX: why.append(f"peak {peak:.0f} N would burn through the gelcoat")
         summary = (f"{self.hull_name}: {cleaned:.0%} of grime removed, force in band {band:.0%}, peak {peak:.1f} N"
                    + ("" if passed else " - FAIL: " + "; ".join(why)))
+        LIVE.update(state="PASS" if passed else "FAIL", summary=summary, in_band_pct=100.0 * band, peak=peak)
         return {"passed": passed, "summary": summary, "metrics": {
             "hull": self.hull_name, "grime_removed_pct": round(float(100 * cleaned), 1),
             "force_in_band_pct": round(float(100 * band), 1), "peak_force_n": round(float(peak), 2),
