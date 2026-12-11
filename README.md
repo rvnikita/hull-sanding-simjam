@@ -10,8 +10,12 @@ least 90% of the contact time, and never presses above 30 N, which would burn th
 Turn force control off (`"force_control": false`) and the same arm follows the drawing blindly: it
 digs in, skips patches and FAILs.
 
+| Watch it: `scene-cam` | Watch the score: `sanding-map` |
+| --- | --- |
+| ![The UR5e in a boatyard with an upturned dinghy on sawhorses](docs/img/scene.jpg) | ![Top view mid-run: blue grime left, white sanded strips, the pad ring green with force in band](docs/img/sanding-map.jpg) |
+
 - Simulator: MuJoCo on a laptop ([viam-labs:mujoco-sim](https://app.viam.com/module/viam-labs/mujoco-sim))
-- Module: `hackathons:hull-sanding`
+- Module: [`hackathons:hull-sanding`](https://app.viam.com/module/hackathons/hull-sanding)
 - Team: Hull Sanding
 - Video: TODO
 
@@ -32,12 +36,16 @@ Linux x86-64). No GPU.
 3. Wait for the modules to download and start. Open **LOGS**: the first start takes 1 to 3
    minutes (the MuJoCo module installs its Python environment and fetches the five hull meshes
    from this repo). It's ready when every resource on the **CONFIGURE** tab shows no error.
-4. Optional: open the `scene-cam` camera on the **CONTROL** tab to watch the arm.
+4. On the **CONTROL** tab, turn on two cameras: `scene-cam` (the arm in the boatyard) and
+   `sanding-map` (a live top view of the hull: **blue** is grime left, **white** is sanded, the
+   **ring** is the pad, green while the force is in the 5-20 N band, yellow out of it, red over 30 N,
+   with the score underneath).
 
 ## Run the task
 
-Send these to the `simjam-test` service (CONFIGURE tab, the service's **DoCommand** box, or
-`TEST` panel):
+Send these to the `simjam-test` **service**: on the **CONFIGURE** tab, click `simjam-test` under
+**Services** and open the **TEST** section at the bottom of its card. (Not `sim-world`'s box: the
+sim's own components have DoCommand boxes too and answer "unknown command".)
 
 | Command | Returns |
 | --- | --- |
@@ -46,10 +54,10 @@ Send these to the `simjam-test` service (CONFIGURE tab, the service's **DoComman
 | `{"command": "run"}` | `{"passed": true or false, "summary": "...", "metrics": {...}}` |
 | `{"command": "status"}` | The last `run` result |
 
-A run takes about 90 seconds. A passing summary looks like:
+A run takes about 80 seconds; watch `sanding-map` turn white. A passing summary looks like:
 
 ```
-hull_deep_v: 100% of grime removed, force in band 99%, peak 27.7 N
+hull_deep_v: 100% of grime removed, force in band 99%, peak 24.0 N
 ```
 
 Metrics: `hull`, `grime_removed_pct`, `force_in_band_pct`, `peak_force_n`,
@@ -80,6 +88,10 @@ The task is in [`src/sanding/task.py`](src/sanding/task.py), wired to the servic
   Inverse kinematics is a small damped-least-squares solver for the UR5e
   ([`src/sanding/ur5e.py`](src/sanding/ur5e.py)), driving the arm with the sim arm's
   `set_joint_targets_radians`.
+- **sanding-map** ([`src/models/sanding_map.py`](src/models/sanding_map.py),
+  [`src/sanding/live.py`](src/sanding/live.py)) is a camera served by this module: it draws the
+  task's live state (grime grid, sanded cells, pad position and force, score) as a JPEG, because
+  the sim can't recolour a hull while it runs.
 - **Scoring** uses ground truth the controller never sees: the hull's real pose from the world,
   and the pad's position from the arm's actual joints. A grime cell counts as sanded only when
   the pad is over it with the force in band.
@@ -91,7 +103,7 @@ like the bottom of a small boat.
 ## What can go wrong
 
 - **`run` with no `reset` first** resets with a random seed itself.
-- **DoCommand box times out**: a run takes about 90 seconds. If your client gives up sooner, send
+- **DoCommand box times out**: a run takes about 80 seconds. If your client gives up sooner, send
   `{"command": "status"}` afterwards for the result.
 - **Hull meshes fail to download**: the config fetches them from
   `raw.githubusercontent.com/rvnikita/hull-sanding-simjam`. Without internet access, clone this

@@ -11,11 +11,13 @@ sanding pass by a simulated UR5e on a random boat hull. User-facing docs: README
 | `src/main.py` | Module entry point (template, unchanged) |
 | `src/models/simjam_test.py` | The service: config/deps (`world`, `arm`, `force_torque`, `target_force_n`), DoCommand routing, run timing, `status` |
 | `src/sanding/task.py` | `HullSanding`: reset (hull choice, pose jitter, grime map), run (strip raster, force loop), scoring |
+| `src/sanding/live.py` | Live state the task writes and its top-view renderer (Pillow) |
+| `src/models/sanding_map.py` | `sanding-map` camera: serves `live.render()` |
 | `src/sanding/ur5e.py` | UR5e DH forward kinematics and damped-least-squares IK (pure numpy) |
 | `src/sanding/hull.py` | Hull shape variants and surface height / normal |
 | `scripts/make_hulls.py` | Writes `assets/hulls/*.stl` from `hull.py` |
 | `scripts/local_run.py` | Runs `HullSanding` as a client against a machine, without the module |
-| `machine-configs/mujoco.json` | The final machine config (mujoco-sim world + 5 hull props, UR5e, ePick pad, wrist F/T, camera, service) |
+| `machine-configs/mujoco.json` | The final machine config (boatyard mujoco-sim world + 5 hull props + scenery, UR5e, ePick pad, wrist F/T, scene-cam, sanding-map, service) |
 
 ## Contracts
 
