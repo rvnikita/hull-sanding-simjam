@@ -35,3 +35,7 @@ dist/
 *.env
 .env*
 viam.json
+temp_scripts/
+
+# Hull meshes are small and the machine config fetches them from GitHub
+!assets/hulls/*.stl

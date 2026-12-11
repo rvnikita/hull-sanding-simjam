@@ -1,57 +1,130 @@
-# TODO: your simulation's name
+# Hull Sanding: a force-controlled sanding test for a UR5e
 
-<!-- Sim Jam entry. Replace every TODO. Judges score "can a developer who has
-     never seen this run it?" from this file alone. -->
+A UR5e with a wrist force-torque sensor sands a section of a boat hull. Every `reset` picks one
+of five hull shapes (deep-V, shallow, round, heavy rocker, flat), puts it a little off where the
+drawing says it is (±15 mm, ±5° yaw), and smears random patches of grime on it. `run` sands the
+hull in overlapping strips and holds the pad at 10 N by feel, not by trusting the drawing.
 
-TODO: two or three sentences. What is the scene, what does the robot do, and
-what does a passing run look like?
+**A passing run** removes at least 90% of the grime, keeps the pad force between 5 and 20 N for at
+least 90% of the contact time, and never presses above 30 N, which would burn through the gelcoat.
+Turn force control off (`"force_control": false`) and the same arm follows the drawing blindly: it
+digs in, skips patches and FAILs.
 
-- Simulator: TODO MuJoCo on a laptop | MuJoCo in the cloud | Isaac Sim in the cloud
-- Module: `hackathons:simjam-template`
+- Simulator: MuJoCo on a laptop ([viam-labs:mujoco-sim](https://app.viam.com/module/viam-labs/mujoco-sim))
+- Module: `hackathons:hull-sanding`
 - Team: TODO
 - Video: TODO
 
+Why it's useful: sanding, polishing, grinding and deburring are all "press this hard while you
+follow a surface you only roughly know". This is a reusable pass/fail test for any force
+controller you write for a Viam arm, with real-world failure modes (lift-off, gouging,
+missed patches) scored for you.
+
 ## Run it
 
-<!-- For a stranger with a Viam account and nothing else. -->
+You need a Viam account and a computer that can run `viam-server` (macOS on Apple silicon or
+Linux x86-64). No GPU.
 
-1. Create a machine in the Viam app.
-2. CONFIGURE tab, JSON view, paste [`machine-configs/mujoco.json`](machine-configs/mujoco.json) or [`machine-configs/isaac.json`](machine-configs/isaac.json), whichever simulator this entry uses. Save.
-3. TODO: start the simulator (laptop viam-server, or Start simulation in the app).
-4. TODO: what to wait for in LOGS, and how long the first start takes.
+1. In the [Viam app](https://app.viam.com), create a machine and follow its setup instructions to
+   install and start `viam-server` on your computer.
+2. Open the machine's **CONFIGURE** tab, switch to **JSON**, paste the whole of
+   [`machine-configs/mujoco.json`](machine-configs/mujoco.json), and **Save**.
+3. Wait for the modules to download and start. Open **LOGS**: the first start takes 1 to 3
+   minutes (the MuJoCo module installs its Python environment and fetches the five hull meshes
+   from this repo). It's ready when every resource on the **CONFIGURE** tab shows no error.
+4. Optional: open the `scene-cam` camera on the **CONTROL** tab to watch the arm.
 
 ## Run the task
 
-Send these to the `simjam-test` service (CONFIGURE tab, the service's DoCommand box):
+Send these to the `simjam-test` service (CONFIGURE tab, the service's **DoCommand** box, or
+`TEST` panel):
 
 | Command | Returns |
 | --- | --- |
-| `{"command": "reset"}` | `{"reset": true}` |
+| `{"command": "reset"}` | `{"reset": true, "hull": "...", "dirty_cells": N, "offset_mm": [x, y], "yaw_deg": a}` |
+| `{"command": "reset", "seed": 3}` | The same, repeatable: one seed always gives the same hull, pose and grime |
 | `{"command": "run"}` | `{"passed": true or false, "summary": "...", "metrics": {...}}` |
 | `{"command": "status"}` | The last `run` result |
 
-TODO: what `run` does and how it decides pass or fail. The task itself is `run_task` in [`src/models/simjam_test.py`](src/models/simjam_test.py).
+A run takes about 2 minutes. A passing summary looks like:
+
+```
+hull_flat: 100% of grime removed, force in band 99%, peak 23.0 N
+```
+
+Metrics: `hull`, `grime_removed_pct`, `force_in_band_pct`, `peak_force_n`,
+`mean_contact_force_n`, `liftoffs`, `strips`, `target_force_n`, `force_control`, `run_time_s`.
+
+### Make it fail
+
+| Send to `run` | What happens |
+| --- | --- |
+| `{"command": "run", "force_control": false}` | Follows the CAD drawing, ignores the sensor. The hull isn't where the drawing says, so the pad gouges it or floats over it: e.g. `35% of grime removed, force in band 22%, peak 85.6 N - FAIL` |
+| `{"command": "run", "target_force_n": 35}` | Presses too hard: force out of band, peak above 30 N, FAIL |
+| `{"command": "run", "target_force_n": 3}` | Too light: the pad barely touches, grime stays, FAIL |
+
+Send `reset` between runs to get a new hull and fresh grime.
+
+## How it works
+
+The task is in [`src/sanding/task.py`](src/sanding/task.py), wired to the service in
+[`src/models/simjam_test.py`](src/models/simjam_test.py).
+
+- **Reset** resets the MuJoCo world, parks the four unused hulls out of reach, places the chosen
+  hull with a random offset and yaw (`set_prop_pose`), and draws 4 to 7 random grime blobs on a
+  1 cm grid.
+- **Run** plans strips 30 mm apart (the pad is 44 mm wide) along the hull, from the *nominal*
+  drawing. For each strip it hovers, comes down slowly until the wrist sensor feels 2 N, settles on
+  the target force, then moves along the strip every 20 ms. Each tick it moves the pad deeper or
+  shallower along the surface normal in proportion to the force error (clamped to 0.4 mm per tick).
+  Inverse kinematics is a small damped-least-squares solver for the UR5e
+  ([`src/sanding/ur5e.py`](src/sanding/ur5e.py)), driving the arm with the sim arm's
+  `set_joint_targets_radians`.
+- **Scoring** uses ground truth the controller never sees: the hull's real pose from the world,
+  and the pad's position from the arm's actual joints. A grime cell counts as sanded only when
+  the pad is over it with the force in band.
+
+The hulls are closed, convex meshes generated by [`scripts/make_hulls.py`](scripts/make_hulls.py)
+from the shapes in [`src/sanding/hull.py`](src/sanding/hull.py): a V (deadrise), flare and rocker,
+like the bottom of a small boat.
 
 ## What can go wrong
 
-TODO
+- **`run` with no `reset` first** resets with a random seed itself.
+- **DoCommand box times out**: a run takes about 2 minutes. If your client gives up sooner, send
+  `{"command": "status"}` afterwards for the result.
+- **Hull meshes fail to download**: the config fetches them from
+  `raw.githubusercontent.com/rvnikita/hull-sanding-simjam`. Without internet access, clone this
+  repo and point each prop's `mesh` at the local `assets/hulls/*.stl` path instead.
+- **Speed**: the arm's `max_joint_deg_s` is 60 in the config. Raising it doesn't make the run
+  faster; the 20 ms control tick sets the pace.
+
+## Run it without the module
+
+To try changes to the task without publishing the module, run it as a client against a machine
+with the same config minus the `simjam-test` service:
+
+```
+./setup.sh
+venv/bin/python scripts/local_run.py --address localhost:8080 --seed 3
+venv/bin/python scripts/local_run.py --seed 3 --no-force-control
+```
 
 ## Assets
 
-<!-- Meshes, USD files, textures: source and license for each. Large files
-     stay out of Git; link them. -->
-
-TODO
+The five hull meshes in [`assets/hulls`](assets/hulls) are generated by
+`scripts/make_hulls.py` (Apache-2.0, this repo). The UR5e and Robotiq ePick models come with the
+[mujoco-sim module](https://github.com/viam-labs/viam-mujoco-sim).
 
 ## Develop
 
 | Do | Command, from this directory |
 | --- | --- |
-| Rename the module (once, first) | `python3 scripts/rename.py <your-module>` |
-| Register the module (once) | `viam module create --name <your-module> --public-namespace hackathons`, then `viam module update` |
+| Register the module (once) | `viam module create --name hull-sanding --public-namespace hackathons`, then `viam module update` |
 | Publish a version | `viam module build start --version 0.0.1 --from-source --wait` |
 | Hot reload onto one machine | `viam module reload --part-id <part id>` |
 | Build locally | `./setup.sh && ./build.sh` |
+| Regenerate hull meshes | `venv/bin/python scripts/make_hulls.py` |
 
 ## License
 

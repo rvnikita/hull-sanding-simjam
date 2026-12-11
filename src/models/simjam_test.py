@@ -1,4 +1,5 @@
-"""The simjam-test service: reset the scene, run the task once, report the result.
+"""The simjam-test service for hull sanding: reset a random hull with random grime, sand it under
+force control, and report PASS or FAIL.
 
 Judges and the Sim Jam check script send this service three DoCommands:
 
@@ -14,7 +15,9 @@ import time
 from typing import ClassVar, Mapping, Optional, Sequence, Tuple
 
 from typing_extensions import Self
+from viam.components.arm import Arm
 from viam.components.generic import Generic as GenericComponent
+from viam.components.sensor import Sensor
 from viam.logging import getLogger
 from viam.proto.app.robot import ComponentConfig
 from viam.proto.common import ResourceName
@@ -24,15 +27,19 @@ from viam.resource.types import Model, ModelFamily
 from viam.services.generic import Generic
 from viam.utils import ValueTypes, struct_to_dict
 
+from sanding.task import HullSanding
+
 LOGGER = getLogger(__name__)
 
 
 class SimJamTest(Generic, EasyResource):
     # The middle part is your module's name. scripts/rename.py sets it here, in meta.json and in the machine configs.
-    MODEL: ClassVar[Model] = Model(ModelFamily("hackathons", "simjam-template"), "simjam-test")
+    MODEL: ClassVar[Model] = Model(ModelFamily("hackathons", "hull-sanding"), "simjam-test")
 
     world: GenericComponent
+    task: HullSanding
     last_result: Optional[dict] = None
+    target_force: float = 10.0
 
     @classmethod
     def new(cls, config: ComponentConfig, dependencies: Mapping[ResourceName, ResourceBase]) -> Self:
@@ -49,37 +56,33 @@ class SimJamTest(Generic, EasyResource):
         """
         attrs = struct_to_dict(config.attributes)
         world = str(attrs.get("world", "sim-world"))
-        return [world], []
+        arm = str(attrs.get("arm", "arm"))
+        ft = str(attrs.get("force_torque", "wrist-ft"))
+        return [world, arm, ft], []
 
     def reconfigure(self, config: ComponentConfig, dependencies: Mapping[ResourceName, ResourceBase]) -> None:
         attrs = struct_to_dict(config.attributes)
         world = str(attrs.get("world", "sim-world"))
         self.world = dependencies[GenericComponent.get_resource_name(world)]
-        # TODO: read your other attributes and dependencies here.
+        arm = dependencies[Arm.get_resource_name(str(attrs.get("arm", "arm")))]
+        ft = dependencies[Sensor.get_resource_name(str(attrs.get("force_torque", "wrist-ft")))]
+        self.target_force = float(attrs.get("target_force_n", 10.0))
+        self.task = HullSanding(arm, ft, self.world, LOGGER)
 
-    async def reset(self) -> dict:
-        """Put the scene back to its starting state."""
-        # The world's own reset sends arms home and props back to their spawn poses.
-        await self.world.do_command({"command": "reset"})
+    async def reset(self, seed: Optional[int] = None) -> dict:
+        """Arm home, a random hull at a slightly random pose, fresh random grime."""
         self.last_result = None
-        # TODO: anything else your scene needs before a run.
-        return {"reset": True}
+        return await self.task.reset(seed)
 
-    async def run_task(self) -> dict:
-        """Your task: drive the robot once, then decide whether it passed.
+    async def run_task(self, target_force: Optional[float] = None, force_control: bool = True) -> dict:
+        """Sand the hull strip by strip, holding the pad force, then score grime removed and force."""
+        return await self.task.run(target_force=target_force or self.target_force, force_control=force_control)
 
-        Return {"passed": bool, "summary": "<one line>", "metrics": {...}}.
-        `run` adds the run time to metrics, so you don't need to time it.
-        As shipped it moves nothing.
-        """
-        # TODO: drive the robot, then measure the result.
-        return {"passed": False, "summary": "TODO: write your task in run_task", "metrics": {}}
-
-    async def run(self) -> dict:
+    async def run(self, target_force: Optional[float] = None, force_control: bool = True) -> dict:
         """Run the task once, time it, and keep the result for `status`."""
         start = time.monotonic()
         try:
-            result = await self.run_task()
+            result = await self.run_task(target_force, force_control)
         except Exception as e:
             LOGGER.exception("run_task failed")
             result = {"passed": False, "summary": f"run_task raised {type(e).__name__}: {e}", "metrics": {}}
@@ -100,9 +103,11 @@ class SimJamTest(Generic, EasyResource):
     ) -> Mapping[str, ValueTypes]:
         cmd = command.get("command")
         if cmd == "reset":
-            return await self.reset()
+            seed = command.get("seed")
+            return await self.reset(int(seed) if seed is not None else None)
         if cmd == "run":
-            return await self.run()
+            tf = command.get("target_force_n")
+            return await self.run(float(tf) if tf is not None else None, bool(command.get("force_control", True)))
         if cmd == "status":
             return await self.status()
         raise ValueError(f"Unknown command {cmd!r}. Use reset, run or status.")

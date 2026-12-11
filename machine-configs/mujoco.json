@@ -8,8 +8,8 @@
     },
     {
       "type": "registry",
-      "name": "hackathons_simjam-template",
-      "module_id": "hackathons:simjam-template",
+      "name": "hackathons_hull-sanding",
+      "module_id": "hackathons:hull-sanding",
       "version": "latest"
     }
   ],
@@ -18,16 +18,177 @@
       "name": "sim-world",
       "api": "rdk:component:generic",
       "model": "viam-labs:mujoco-sim:world",
-      "attributes": {}
+      "attributes": {
+        "props": [
+          {
+            "name": "hull_deep_v",
+            "type": "mesh",
+            "mesh": "https://raw.githubusercontent.com/rvnikita/hull-sanding-simjam/main/assets/hulls/hull_deep_v.stl",
+            "fixed": false,
+            "position": [
+              0,
+              0.5,
+              0
+            ],
+            "color": [
+              0.92,
+              0.92,
+              0.88
+            ],
+            "static_friction": 0.3,
+            "mass": 30.0
+          },
+          {
+            "name": "hull_shallow",
+            "type": "mesh",
+            "mesh": "https://raw.githubusercontent.com/rvnikita/hull-sanding-simjam/main/assets/hulls/hull_shallow.stl",
+            "fixed": false,
+            "position": [
+              4,
+              3,
+              0
+            ],
+            "color": [
+              0.92,
+              0.92,
+              0.88
+            ],
+            "static_friction": 0.3,
+            "mass": 30.0
+          },
+          {
+            "name": "hull_round",
+            "type": "mesh",
+            "mesh": "https://raw.githubusercontent.com/rvnikita/hull-sanding-simjam/main/assets/hulls/hull_round.stl",
+            "fixed": false,
+            "position": [
+              5,
+              3,
+              0
+            ],
+            "color": [
+              0.92,
+              0.92,
+              0.88
+            ],
+            "static_friction": 0.3,
+            "mass": 30.0
+          },
+          {
+            "name": "hull_rocker",
+            "type": "mesh",
+            "mesh": "https://raw.githubusercontent.com/rvnikita/hull-sanding-simjam/main/assets/hulls/hull_rocker.stl",
+            "fixed": false,
+            "position": [
+              6,
+              3,
+              0
+            ],
+            "color": [
+              0.92,
+              0.92,
+              0.88
+            ],
+            "static_friction": 0.3,
+            "mass": 30.0
+          },
+          {
+            "name": "hull_flat",
+            "type": "mesh",
+            "mesh": "https://raw.githubusercontent.com/rvnikita/hull-sanding-simjam/main/assets/hulls/hull_flat.stl",
+            "fixed": false,
+            "position": [
+              7,
+              3,
+              0
+            ],
+            "color": [
+              0.92,
+              0.92,
+              0.88
+            ],
+            "static_friction": 0.3,
+            "mass": 30.0
+          }
+        ]
+      }
+    },
+    {
+      "name": "arm",
+      "api": "rdk:component:arm",
+      "model": "viam-labs:mujoco-sim:arm",
+      "frame": {
+        "parent": "world"
+      },
+      "attributes": {
+        "world": "sim-world",
+        "asset": "ur5e",
+        "max_joint_deg_s": 60
+      }
+    },
+    {
+      "name": "sander",
+      "api": "rdk:component:gripper",
+      "model": "viam-labs:mujoco-sim:gripper",
+      "frame": {
+        "parent": "arm",
+        "translation": {
+          "x": 0,
+          "y": 0,
+          "z": 130
+        }
+      },
+      "attributes": {
+        "world": "sim-world",
+        "mount": "arm",
+        "asset": "robotiq_epick"
+      }
+    },
+    {
+      "name": "wrist-ft",
+      "api": "rdk:component:sensor",
+      "model": "viam-labs:mujoco-sim:force_torque",
+      "frame": {
+        "parent": "arm"
+      },
+      "attributes": {
+        "world": "sim-world"
+      }
+    },
+    {
+      "name": "scene-cam",
+      "api": "rdk:component:camera",
+      "model": "viam-labs:mujoco-sim:camera",
+      "frame": {
+        "parent": "world",
+        "translation": {
+          "x": 900,
+          "y": -200,
+          "z": 800
+        }
+      },
+      "attributes": {
+        "world": "sim-world",
+        "target": [
+          0,
+          0.45,
+          0.2
+        ],
+        "width": 960,
+        "height": 720
+      }
     }
   ],
   "services": [
     {
       "name": "simjam-test",
       "api": "rdk:service:generic",
-      "model": "hackathons:simjam-template:simjam-test",
+      "model": "hackathons:hull-sanding:simjam-test",
       "attributes": {
-        "world": "sim-world"
+        "world": "sim-world",
+        "arm": "arm",
+        "force_torque": "wrist-ft",
+        "target_force_n": 10
       }
     }
   ]
