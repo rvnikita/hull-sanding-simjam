@@ -36,7 +36,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--address", default="localhost:8080")
     ap.add_argument("--seed", type=int)
-    ap.add_argument("--force", type=float, default=10.0)
+    ap.add_argument("--force", type=float, default=12.0)
     ap.add_argument("--no-force-control", action="store_true")
     ap.add_argument("--debug", action="store_true")
     sys.exit(0 if asyncio.run(main(ap.parse_args())) else 1)

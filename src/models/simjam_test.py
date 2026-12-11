@@ -39,7 +39,7 @@ class SimJamTest(Generic, EasyResource):
     world: GenericComponent
     task: HullSanding
     last_result: Optional[dict] = None
-    target_force: float = 10.0
+    target_force: float = 12.0
 
     @classmethod
     def new(cls, config: ComponentConfig, dependencies: Mapping[ResourceName, ResourceBase]) -> Self:
@@ -66,7 +66,7 @@ class SimJamTest(Generic, EasyResource):
         self.world = dependencies[GenericComponent.get_resource_name(world)]
         arm = dependencies[Arm.get_resource_name(str(attrs.get("arm", "arm")))]
         ft = dependencies[Sensor.get_resource_name(str(attrs.get("force_torque", "wrist-ft")))]
-        self.target_force = float(attrs.get("target_force_n", 10.0))
+        self.target_force = float(attrs.get("target_force_n", 12.0))
         self.task = HullSanding(arm, ft, self.world, LOGGER)
 
     async def reset(self, seed: Optional[int] = None) -> dict:
@@ -92,7 +92,7 @@ class SimJamTest(Generic, EasyResource):
 
     async def status(self) -> dict:
         """The result of the last run."""
-        return self.last_result or {"passed": None, "summary": "no run yet", "metrics": {}}
+        return self.last_result or {"passed": False, "summary": "no run yet", "metrics": {}}
 
     async def do_command(
         self,

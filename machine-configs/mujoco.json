@@ -188,7 +188,7 @@
         "world": "sim-world",
         "arm": "arm",
         "force_torque": "wrist-ft",
-        "target_force_n": 10
+        "target_force_n": 12
       }
     }
   ]

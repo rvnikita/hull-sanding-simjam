@@ -28,3 +28,9 @@ being shoved by 10–20 N of pad force.
 **Decision:** Grime is cleared using FK of the actual joints and the hull's true pose; the
 controller plans only from the nominal drawing.
 **Why:** Makes the test honest: an open-loop controller trusting the drawing fails it.
+
+## 2026-12-11 — Target 12 N, gain 3e-5, settle at touchdown
+**Decision:** Default target force 12 N (band 5–20), depth gain 3e-5 m/N clamped to 0.4 mm/tick,
+15 ticks of force control at each touchdown before moving, fast approach to 15 mm above the drawing.
+**Why:** At 10 N the pad sagged under 5 N on surfaces sloping away (deep-V failed at 87% in band);
+touchdown overshoot caused 31–49 N peaks. Now 7 seeds over all 5 hulls pass in ~88 s.

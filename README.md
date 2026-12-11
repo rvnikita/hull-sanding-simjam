@@ -3,7 +3,7 @@
 A UR5e with a wrist force-torque sensor sands a section of a boat hull. Every `reset` picks one
 of five hull shapes (deep-V, shallow, round, heavy rocker, flat), puts it a little off where the
 drawing says it is (±15 mm, ±5° yaw), and smears random patches of grime on it. `run` sands the
-hull in overlapping strips and holds the pad at 10 N by feel, not by trusting the drawing.
+hull in overlapping strips and holds the pad at 12 N by feel, not by trusting the drawing.
 
 **A passing run** removes at least 90% of the grime, keeps the pad force between 5 and 20 N for at
 least 90% of the contact time, and never presses above 30 N, which would burn through the gelcoat.
@@ -46,10 +46,10 @@ Send these to the `simjam-test` service (CONFIGURE tab, the service's **DoComman
 | `{"command": "run"}` | `{"passed": true or false, "summary": "...", "metrics": {...}}` |
 | `{"command": "status"}` | The last `run` result |
 
-A run takes about 2 minutes. A passing summary looks like:
+A run takes about 90 seconds. A passing summary looks like:
 
 ```
-hull_flat: 100% of grime removed, force in band 99%, peak 23.0 N
+hull_deep_v: 100% of grime removed, force in band 99%, peak 27.7 N
 ```
 
 Metrics: `hull`, `grime_removed_pct`, `force_in_band_pct`, `peak_force_n`,
@@ -60,8 +60,8 @@ Metrics: `hull`, `grime_removed_pct`, `force_in_band_pct`, `peak_force_n`,
 | Send to `run` | What happens |
 | --- | --- |
 | `{"command": "run", "force_control": false}` | Follows the CAD drawing, ignores the sensor. The hull isn't where the drawing says, so the pad gouges it or floats over it: e.g. `35% of grime removed, force in band 22%, peak 85.6 N - FAIL` |
-| `{"command": "run", "target_force_n": 35}` | Presses too hard: force out of band, peak above 30 N, FAIL |
-| `{"command": "run", "target_force_n": 3}` | Too light: the pad barely touches, grime stays, FAIL |
+| `{"command": "run", "target_force_n": 30}` | Presses too hard: `0% of grime removed, force in band 0%, peak 39.8 N - FAIL` |
+| `{"command": "run", "target_force_n": 3}` | Too light: `78% of grime removed, force in band 17%, peak 8.2 N - FAIL` |
 
 Send `reset` between runs to get a new hull and fresh grime.
 
@@ -91,7 +91,7 @@ like the bottom of a small boat.
 ## What can go wrong
 
 - **`run` with no `reset` first** resets with a random seed itself.
-- **DoCommand box times out**: a run takes about 2 minutes. If your client gives up sooner, send
+- **DoCommand box times out**: a run takes about 90 seconds. If your client gives up sooner, send
   `{"command": "status"}` afterwards for the result.
 - **Hull meshes fail to download**: the config fetches them from
   `raw.githubusercontent.com/rvnikita/hull-sanding-simjam`. Without internet access, clone this
@@ -106,7 +106,7 @@ with the same config minus the `simjam-test` service:
 
 ```
 ./setup.sh
-venv/bin/python scripts/local_run.py --address localhost:8080 --seed 3
+venv/bin/python scripts/local_run.py --address localhost:8080 --seed 2
 venv/bin/python scripts/local_run.py --seed 3 --no-force-control
 ```
 

@@ -92,7 +92,7 @@ class HullSanding:
         return np.array(pose["position"], float), yaw_of(pose["orientation_wxyz"])
 
     # ---------- run ----------
-    async def run(self, target_force=10.0, force_control=True, gain=0.00002):
+    async def run(self, target_force=12.0, force_control=True, gain=0.00003):
         if self.hull_name is None:
             await self.reset()
         h = HULLS[self.hull_name]
@@ -118,8 +118,11 @@ class HullSanding:
             # hover over the strip's start, then come down until the pad feels the hull
             p, d = self._drawing_point(h, us[0], v, depth=-0.04)
             q, _ = ik(p, d, q, TOOL_Z, iters=60)
-            await self._send(q); await asyncio.sleep(0.6)
-            depth, f = -0.04, 0.0
+            await self._send(q); await asyncio.sleep(0.5)
+            depth, f = -0.015, 0.0   # jump to just above the drawing; the hull is within ~10 mm of it
+            p, d = self._drawing_point(h, us[0], v, depth)
+            q, _ = ik(p, d, q, TOOL_Z, iters=60)
+            await self._send(q); await asyncio.sleep(0.25)
             while f < 2.0 and depth < 0.03:
                 depth += 0.0004
                 p, d = self._drawing_point(h, us[0], v, depth)
@@ -137,6 +140,7 @@ class HullSanding:
             else:
                 depth = 0.004   # trust the drawing: press 4 mm into where the hull should be
             in_contact = True
+            strip_f = []
             for u in us:
                 f = await self._force()
                 if force_control:
@@ -150,6 +154,7 @@ class HullSanding:
                 if f > 25 or (in_contact and f <= 2.0):
                     self.debug.append(("strip", k, round(float(u) * 1000), round(depth * 1000, 1), round(f, 1)))
                 forces.append(f)
+                strip_f.append(round(f, 1))
                 touching = f > 2.0
                 if touching:
                     contact_ticks += 1
@@ -168,6 +173,7 @@ class HullSanding:
                     if a0 < a1 and b0 < b1:
                         gu, gv = np.meshgrid(np.arange(a0, a1), np.arange(b0, b1), indexing="ij")
                         dirt[a0:a1, b0:b1] &= (gu - iu) ** 2 + (gv - iv) ** 2 > r * r
+            self.debug.append(("trace", k, round(float(v) * 1000), strip_f))
             # lift off before the next strip
             p, d = self._drawing_point(h, us[-1], v, depth=-0.04)
             q, _ = ik(p, d, q, TOOL_Z, iters=60)
